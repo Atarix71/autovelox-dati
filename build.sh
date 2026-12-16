@@ -18,4 +18,8 @@ $PY ../scarica_mit.py | grep -E "righe ricevute|dispositivi:|campi" || true
 test -s mit_registro.json
 $PY ../classifica.py 2>&1 | grep -v "Possible issue" | grep -E "decreti|postazioni|stato post|registro dispositivi|corridoi|tutor|limiti|velox.db"
 $PY ../pubblica.py
+echo "== controlli mobili della Polizia Stradale (settimana) =="
+$PY ../controlli_mobili.py || echo "ATTENZIONE: controlli mobili non aggiornati"
+echo "== incassi dei Comuni dagli autovelox (dalla cache) =="
+$PY ../proventi_comuni.py 0 || echo "ATTENZIONE: classifica dei Comuni non aggiornata"
 cp ../sito/*.html ../out/

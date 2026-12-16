@@ -1,0 +1,27 @@
+name: Incassi dei Comuni dagli autovelox
+on:
+  schedule:
+    - cron: "41 3 5 * *"      # il 5 di ogni mese alle 03:41 UTC
+  workflow_dispatch: {}
+permissions:
+  contents: write
+concurrency: proventi-comuni
+jobs:
+  crawl:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils
+      - name: Legge i rendiconti (lento, riprende dalla cache)
+        run: mkdir -p work && cd work && python ../proventi_comuni.py
+      - name: Salva la cache nel repository
+        run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add proventi_cache.json
+          git diff --cached --quiet || git commit -m "Incassi dei Comuni: aggiornamento mensile"
+          git push
