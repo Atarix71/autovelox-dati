@@ -38,39 +38,36 @@ def pdf_regioni():
         print("  pagina della Polizia non leggibile:", e)
     return NOTI
 
-RX_DATA = re.compile(r"(?:luned[iì]|marted[iì]|mercoled[iì]|gioved[iì]|venerd[iì]|sabato|domenica)?['’]?\s*(\d{1,2})\s*(?:/|\s)\s*(\d{1,2}|"
-                     + "|".join(MESI) + r")(?:\s*(?:/|\s)\s*(\d{4}))?", re.I)
-RX_PROV = re.compile(r"\(([A-Z]{2})\)")
-RX_STRADA = re.compile(r"\b(A\s?\d{1,2}(?:\s?(?:dir|bis|var)\b)?|R[AM]\s?\d{1,2}|SS\s?\d{1,3}(?:\s?(?:dir|bis|var)\b)?|S\.?S\.?\s?\d{1,3}|SR\s?\d{1,3}|SP\s?\d{1,3}|"
-                       r"E\s?\d{2}|T\s?\d)\b", re.I)
+# Formato dei PDF (dicembre 2026), una riga per controllo, la data su una riga a sé:
+#   15/12/2026
+#       Strada Statale            SS / 148 via Pontina                                      LT
+#                                 A / A18                                                   ME
+RX_GIORNO = re.compile(r"^\s*(\d{1,2})/(\d{1,2})/(\d{4})\s*$")
+RX_RIGA = re.compile(r"^\s*(?:[A-Za-zÀ-ü ]+?\s{2,})?(A|SS|SR|SP|SC|RA|T|NSA)\s*/\s*(.+?)\s{2,}([A-Z]{2})\s*$", re.I)
 
-def data_da(m, oggi):
-    g = int(m.group(1)); me = m.group(2).lower()
-    me = MESI.get(me, None) if not me.isdigit() else int(me)
-    if not me or not (1 <= g <= 31 and 1 <= me <= 12): return None
-    a = int(m.group(3)) if m.group(3) else oggi.year
-    if not m.group(3) and me == 1 and oggi.month == 12: a += 1  # settimana a cavallo d'anno
-    try: return datetime.date(a, me, g)
-    except ValueError: return None
+def ref_da(classe, resto):
+    """'A', 'A18' -> A18; 'SS', 'SS 114' -> SS114; 'A', '01 Milano-Napoli' -> A1."""
+    classe = classe.upper()
+    resto = re.sub(r"^" + classe + r"\s*", "", resto.strip(), flags=re.I)
+    m = re.match(r"(\d{1,3})\b", resto)
+    return (classe.upper() + str(int(m.group(1)))) if m else classe.upper(), resto
 
 def analizza(testo, regione, oggi):
     out, giorno = [], None
     for riga in testo.splitlines():
-        r = " ".join(riga.split())
-        if not r: continue
-        md = RX_DATA.search(r)
-        mp = RX_PROV.search(r)
-        if md and re.search(r"luned|marted|mercoled|gioved|venerd|sabato|domenica|\d{1,2}/\d{1,2}", r, re.I):
-            d = data_da(md, oggi)
-            if d and abs((d - oggi).days) <= 10:
-                giorno = d
-                r = (r[:md.start()] + r[md.end():]).strip(" -:;,")
-        if not mp or giorno is None: continue
-        prov = mp.group(1)
-        desc = RX_PROV.sub("", r).strip(" -:;,")
-        ms = RX_STRADA.search(desc)
-        ref = re.sub(r"\s+|\.", "", ms.group(1)).upper() if ms else ""
-        out.append({"data": giorno.isoformat(), "regione": regione, "provincia": prov, "ref": ref, "strada": desc[:120]})
+        md = RX_GIORNO.match(riga)
+        if md:
+            try:
+                giorno = datetime.date(int(md.group(3)), int(md.group(2)), int(md.group(1)))
+            except ValueError:
+                giorno = None
+            continue
+        mr = RX_RIGA.match(riga)
+        if not mr or giorno is None: continue
+        ref, resto = ref_da(mr.group(1), mr.group(2))
+        nome = re.sub(r"^\d{1,3}\s*", "", resto).strip(" -")
+        out.append({"data": giorno.isoformat(), "regione": regione, "provincia": mr.group(3).upper(), "ref": ref,
+                    "strada": f"{ref} {nome}".strip()[:120]})
     return out
 
 def main():
